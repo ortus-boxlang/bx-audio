@@ -236,8 +236,39 @@ public final class Speech {
 	 */
 	public static AudioBuffer speak( String text, String voiceName, boolean allowInstall, EngineInstaller.NamedProgress progress, double speed,
 	    Map<String, String> pronunciations ) {
+		return speak( text, voiceName, allowInstall, progress, speed, pronunciations, null );
+	}
+
+	/**
+	 * Speak a text with the caller's own pronunciations, closing the breaks the voice makes inside a phrase, see {@link #closeGaps}
+	 *
+	 * @param text           What to say
+	 * @param voiceName      A voice id or short name from the catalog
+	 * @param allowInstall   May the engine and the voice be downloaded now
+	 * @param progress       Told how far the downloads have got, may be null
+	 * @param speed          1 is normal, between 0.25 and 4
+	 * @param pronunciations Respellings, word to spoken form. May be null.
+	 * @param maxGap         The longest silence to keep inside the speech, in seconds, or null to leave the voice's phrasing as it is
+	 *
+	 * @return Mono audio at the voice's sample rate
+	 */
+	public static AudioBuffer speak( String text, String voiceName, boolean allowInstall, EngineInstaller.NamedProgress progress, double speed,
+	    Map<String, String> pronunciations, Double maxGap ) {
 		checkSayable( text, speed );
-		return prepare( voiceName, allowInstall, progress ).say( text, speed, pronunciations );
+		return closeGaps( prepare( voiceName, allowInstall, progress ).say( text, speed, pronunciations ), maxGap );
+	}
+
+	/**
+	 * Close the silences inside speech that are longer than a limit. Kokoro sometimes breaks mid phrase, for example between two words of a
+	 * name, and the line sounds like it stumbles.
+	 *
+	 * @param audio  The speech
+	 * @param maxGap The longest silence to keep, in seconds, or null to change nothing
+	 *
+	 * @return The speech with its inner silences cut down to the limit
+	 */
+	static AudioBuffer closeGaps( AudioBuffer audio, Double maxGap ) {
+		return maxGap == null ? audio : ortus.boxlang.modules.audio.analysis.Silence.closeGaps( audio, -50, maxGap );
 	}
 
 	/**
@@ -276,9 +307,30 @@ public final class Speech {
 	 */
 	public static Narration.Result narrate( String text, String voiceName, boolean allowInstall, EngineInstaller.NamedProgress progress, double speed,
 	    Narration.Pauses pauses, boolean clauses, int maxChars, Map<String, String> pronunciations ) {
+		return narrate( text, voiceName, allowInstall, progress, speed, pauses, clauses, maxChars, pronunciations, null );
+	}
+
+	/**
+	 * Speak a text piece by piece, closing the breaks the voice makes inside a phrase, see {@link #closeGaps}
+	 *
+	 * @param text           What to say
+	 * @param voiceName      A voice id or short name from the catalog
+	 * @param allowInstall   May the engine and the voice be downloaded now
+	 * @param progress       Told how far the downloads have got, may be null
+	 * @param speed          1 is normal, between 0.25 and 4
+	 * @param pauses         The pauses between sentences and paragraphs
+	 * @param clauses        True to break caption lines at clauses
+	 * @param maxChars       The longest caption line
+	 * @param pronunciations Respellings, word to spoken form. May be null.
+	 * @param maxGap         The longest silence to keep inside a piece, in seconds, or null to leave the voice's phrasing as it is
+	 *
+	 * @return The audio and the caption cues
+	 */
+	public static Narration.Result narrate( String text, String voiceName, boolean allowInstall, EngineInstaller.NamedProgress progress, double speed,
+	    Narration.Pauses pauses, boolean clauses, int maxChars, Map<String, String> pronunciations, Double maxGap ) {
 		checkSayable( text, speed );
 		Ready ready = prepare( voiceName, allowInstall, progress );
-		return Narration.narrate( text, piece -> ready.say( piece, speed, pronunciations ), pauses, clauses, maxChars );
+		return Narration.narrate( text, piece -> closeGaps( ready.say( piece, speed, pronunciations ), maxGap ), pauses, clauses, maxChars );
 	}
 
 	/**

@@ -13,7 +13,7 @@ Text to speech with open license voices, captions timed to the voice, and the vo
 Turn text into speech with an installed Piper or Kokoro voice, installing the engine and the voice on first use
 
 ```js
-audioSpeak( text, voice, autoInstall, onProgress, speed=1, pauses, pronunciations )
+audioSpeak( text, voice, autoInstall, onProgress, speed=1, pauses, pronunciations, maxGap )
 ```
 
 | Argument | Type | Default | |
@@ -25,6 +25,7 @@ audioSpeak( text, voice, autoInstall, onProgress, speed=1, pauses, pronunciation
 | `speed` | double | `1` | How fast to speak: 1 is the voice's own pace, 1.25 faster, 0.8 slower. Between 0.25 and 4. Defaults to 1. |
 | `pauses` | struct | optional | A struct with any of sentence, clause and paragraph, in seconds, to speak the text piece by piece with those pauses between the pieces (defaults 0.35, 0.15 and 0.8). Leave it out to let the voice phrase the whole text itself. |
 | `pronunciations` | struct | optional | A struct of word to spoken form for words the voice gets wrong, for example { Ortus: "Or tus" }. BoxLang and the names of its family are already said correctly. The text you pass stays as it is, only what the voice is given changes. |
+| `maxGap` | number | optional | The longest silence to keep inside the speech, in seconds. Kokoro sometimes breaks in the middle of a phrase, for example between two words of a name, and the line sounds like it stumbles. A silence longer than this is cut down to it, so `0.05` closes those breaks. The pauses you ask for with `pauses` are not touched. Leave it out to keep the voice's own phrasing. |
 
 **Returns** A mono audio buffer at the voice sample rate, normally 22050 Hz.
 
@@ -33,7 +34,7 @@ audioSpeak( text, voice, autoInstall, onProgress, speed=1, pauses, pronunciation
 Speak a text piece by piece and return the audio with the time each caption line is spoken
 
 ```js
-audioSpeakCues( text, voice, autoInstall, onProgress, speed=1, pauses, pronunciations, maxChars=80, split="sentence" )
+audioSpeakCues( text, voice, autoInstall, onProgress, speed=1, pauses, pronunciations, maxGap, maxChars=80, split="sentence" )
 ```
 
 | Argument | Type | Default | |
@@ -45,6 +46,7 @@ audioSpeakCues( text, voice, autoInstall, onProgress, speed=1, pauses, pronuncia
 | `speed` | double | `1` | 1 is the voice's own pace. Between 0.25 and 4. Defaults to 1. |
 | `pauses` | struct | optional | A struct with any of sentence, clause and paragraph in seconds. Defaults 0.35, 0.15 and 0.8. |
 | `pronunciations` | struct | optional | A struct of word to spoken form for words the voice gets wrong, for example { Ortus: "Or tus" }. The captions keep the original words. BoxLang and the names of its family are already said correctly. |
+| `maxGap` | number | optional | The longest silence to keep inside the speech, in seconds. Kokoro sometimes breaks in the middle of a phrase, for example between two words of a name, and the line sounds like it stumbles. A silence longer than this is cut down to it, so `0.05` closes those breaks. The pauses you ask for with `pauses` are not touched. Leave it out to keep the voice's own phrasing. |
 | `maxChars` | integer | `80` | Longest caption line in characters; longer sentences are split into several lines. Defaults to 80. |
 | `split` | string | `"sentence"` | sentence to speak and time whole sentences, clause to work clause by clause (more natural pauses, shorter captions). Defaults to sentence. |
 
