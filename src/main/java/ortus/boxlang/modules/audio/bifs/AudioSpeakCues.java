@@ -56,6 +56,7 @@ public class AudioSpeakCues extends BIF {
 		    new Argument( false, "double", speed, 1.0 ),
 		    new Argument( false, "struct", pauses ),
 		    new Argument( false, "struct", Key.of( "pronunciations" ) ),
+		    new Argument( false, "double", Key.of( "maxGap" ) ),
 		    new Argument( false, "integer", maxChars, 80 ),
 		    new Argument( false, "string", split, "sentence" )
 		};
@@ -87,6 +88,10 @@ public class AudioSpeakCues extends BIF {
 	 * @argument.pronunciations A struct of word to spoken form for words the voice gets wrong, for example { Ortus: "Or tus" }. The captions keep the
 	 *                          original words. BoxLang and the names of its family are already said correctly.
 	 *
+	 * @argument.maxGap The longest silence to keep inside a spoken piece, in seconds. Kokoro sometimes breaks in the middle of a phrase, for example
+	 *                  between two words of a name; a silence longer than this is cut down to it, so 0.05 closes those breaks. The pauses you ask for
+	 *                  with pauses are not touched. Leave it out to keep the voice's own phrasing.
+	 *
 	 * @return A struct with audio (a mono buffer), cues (an array of structs with start, end and text, in seconds) and seconds (the length). Pass the
 	 *         cues to audioSubtitles().
 	 */
@@ -103,7 +108,7 @@ public class AudioSpeakCues extends BIF {
 		Narration.Result	result	= Speech.narrate( arguments.getAsString( text ), arguments.getAsString( voice ), allow,
 		    AudioSpeak.progress( context, arguments ),
 		    arguments.getAsDouble( speed ), Narration.Pauses.from( values ), mode.equals( "clause" ), arguments.getAsInteger( maxChars ),
-		    AudioSpeak.pronunciations( arguments ) );
+		    AudioSpeak.pronunciations( arguments ), AudioSpeak.maxGap( arguments ) );
 		Array				cueList	= new Array();
 		for ( Narration.Cue cue : result.cues() ) {
 			cueList.add( Struct.ofNonConcurrent( "start", cue.start(), "end", cue.end(), "text", cue.text() ) );

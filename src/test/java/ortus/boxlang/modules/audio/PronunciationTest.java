@@ -53,6 +53,12 @@ public class PronunciationTest {
 		assertThat( Pronunciation.apply( "Saved as MP3 with FFmpeg", null ) ).isEqualTo( "Saved as M P 3 with F F M peg" );
 	}
 
+	@DisplayName( "Developer terms the voice runs together are spelled out" )
+	@Test
+	void testDeveloperTerms() {
+		assertThat( Pronunciation.apply( "An LCOV file from GitLab", null ) ).isEqualTo( "An L C O V file from Git Lab" );
+	}
+
 	@DisplayName( "A caller's rule wins over a built in one" )
 	@Test
 	void testCustom() {

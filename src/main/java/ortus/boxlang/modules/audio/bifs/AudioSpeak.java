@@ -46,7 +46,8 @@ public class AudioSpeak extends BIF {
 		    new Argument( false, "function", KeyDictionary.onProgress ),
 		    new Argument( false, "double", Key.of( "speed" ), 1.0 ),
 		    new Argument( false, "struct", Key.of( "pauses" ) ),
-		    new Argument( false, "struct", Key.of( "pronunciations" ) )
+		    new Argument( false, "struct", Key.of( "pronunciations" ) ),
+		    new Argument( false, "double", Key.of( "maxGap" ) )
 		};
 	}
 
@@ -73,6 +74,10 @@ public class AudioSpeak extends BIF {
 	 * @argument.pronunciations A struct of word to spoken form for words the voice gets wrong, for example { Ortus: "Or tus" }. BoxLang and the names of
 	 *                          its family are already said correctly. The text you pass stays as it is, only what the voice is given changes.
 	 *
+	 * @argument.maxGap The longest silence to keep inside the speech, in seconds. Kokoro sometimes breaks in the middle of a phrase, for example
+	 *                  between two words of a name, and the line sounds like it stumbles; a silence longer than this is cut down to it, so 0.05
+	 *                  closes those breaks. The pauses you ask for with pauses are not touched. Leave it out to keep the voice's own phrasing.
+	 *
 	 * @return A mono audio buffer at the voice sample rate, normally 22050 Hz.
 	 */
 	public AudioBuffer _invoke( IBoxContext context, ArgumentsScope arguments ) {
@@ -81,16 +86,29 @@ public class AudioSpeak extends BIF {
 		    : Speech.autoInstall();
 		double				speed	= arguments.getAsDouble( Key.of( "speed" ) );
 		Map<String, String>	spoken	= pronunciations( arguments );
+		Double				maxGap	= maxGap( arguments );
 		if ( arguments.get( Key.of( "pauses" ) ) instanceof IStruct pauses ) {
 			Map<String, Object> values = new HashMap<>();
 			pauses.forEach( ( k, v ) -> values.put( k.getName().toLowerCase( java.util.Locale.ROOT ), v ) );
 			return Speech
 			    .narrate( arguments.getAsString( KeyDictionary.text ), arguments.getAsString( KeyDictionary.voice ), allow, progress( context, arguments ),
-			        speed, Narration.Pauses.from( values ), false, 80, spoken )
+			        speed, Narration.Pauses.from( values ), false, 80, spoken, maxGap )
 			    .audio();
 		}
 		return Speech.speak( arguments.getAsString( KeyDictionary.text ), arguments.getAsString( KeyDictionary.voice ), allow,
-		    progress( context, arguments ), speed, spoken );
+		    progress( context, arguments ), speed, spoken, maxGap );
+	}
+
+	/**
+	 * The longest silence the caller allows inside the speech
+	 *
+	 * @param arguments The arguments of the BIF
+	 *
+	 * @return The maxGap argument in seconds, or null when it was left out
+	 */
+	static Double maxGap( ArgumentsScope arguments ) {
+		Object given = arguments.get( Key.of( "maxGap" ) );
+		return given == null ? null : arguments.getAsDouble( Key.of( "maxGap" ) );
 	}
 
 	/**

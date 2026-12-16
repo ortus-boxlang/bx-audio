@@ -53,6 +53,8 @@ public final class Pronunciation {
 		BUILT_IN.put( "BPM", "B P M" );
 		BUILT_IN.put( "API", "A P I" );
 		BUILT_IN.put( "CLI", "C L I" );
+		BUILT_IN.put( "LCOV", "L C O V" );
+		BUILT_IN.put( "GitLab", "Git Lab" );
 	}
 
 	private Pronunciation() {

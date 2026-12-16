@@ -109,4 +109,55 @@ public final class Silence {
 		return ortus.boxlang.modules.audio.dsp.Dsp.trim( audio, Math.max( 0, start - padSeconds ), Math.min( total, end + padSeconds ) );
 	}
 
+	/**
+	 * Shorten the silences inside a piece of audio. A speech voice sometimes breaks in the middle of a phrase, for example between two words
+	 * of a name, and the listener hears a stumble. Silence at the very start and end is left alone, see {@link #trim}.
+	 *
+	 * @param audio       The audio
+	 * @param thresholdDb The level below which audio counts as silent
+	 * @param maxSeconds  The longest silence to keep inside the audio, 0 or more
+	 *
+	 * @return The audio with every inner silence longer than {@code maxSeconds} cut down to it, or the same audio when none is
+	 */
+	public static AudioBuffer closeGaps( AudioBuffer audio, double thresholdDb, double maxSeconds ) {
+		if ( maxSeconds < 0 ) {
+			throw new AudioException( AudioException.INVALID_ARGUMENT, "The longest gap cannot be negative but was " + maxSeconds );
+		}
+		int			rate	= audio.getSampleRate();
+		int			frames	= audio.getFrames();
+		List<int[]>	cuts	= new ArrayList<>();
+		for ( Range range : detect( audio, thresholdDb, maxSeconds ) ) {
+			int	from	= ( int ) Math.round( range.start() * rate );
+			int	to		= ( int ) Math.round( range.end() * rate );
+			// Only gaps with sound on both sides: the ends are not a stumble
+			if ( from <= 0 || to >= frames ) {
+				continue;
+			}
+			int keepFrom = from + ( int ) Math.round( maxSeconds * rate );
+			if ( keepFrom < to ) {
+				cuts.add( new int[] { keepFrom, to } );
+			}
+		}
+		if ( cuts.isEmpty() ) {
+			return audio;
+		}
+		int removed = 0;
+		for ( int[] cut : cuts ) {
+			removed += cut[ 1 ] - cut[ 0 ];
+		}
+		float[][] out = new float[ audio.getChannels() ][ frames - removed ];
+		for ( int ch = 0; ch < audio.getChannels(); ch++ ) {
+			float[]	in		= audio.channel( ch );
+			int		at		= 0;
+			int		cursor	= 0;
+			for ( int[] cut : cuts ) {
+				System.arraycopy( in, cursor, out[ ch ], at, cut[ 0 ] - cursor );
+				at		+= cut[ 0 ] - cursor;
+				cursor	= cut[ 1 ];
+			}
+			System.arraycopy( in, cursor, out[ ch ], at, frames - cursor );
+		}
+		return new AudioBuffer( out, rate );
+	}
+
 }
