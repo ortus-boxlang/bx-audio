@@ -33,14 +33,16 @@ macro_rules! bifs {
 }
 
 mod files;
-mod more;
-pub use more::*;
+mod fx;
+mod music;
+pub use music::{CURVE_METHODS, SAMPLER_METHODS, TIMELINE_METHODS};
 
 /// Every function of the plugin: its signature and its callback
 pub fn table() -> Vec<(&'static str, matchbox_plugin_sdk::Invoke)> {
     let mut all = core();
     all.extend(files::table());
-    all.extend(more::table());
+    all.extend(fx::table());
+    all.extend(music::table());
     all
 }
 
@@ -96,10 +98,10 @@ bifs! {
     "bxaudio.buffer.toString(audio!)" => buffer_to_string,
     // Mixer members
     "bxaudio.mixer.play(mixer!, sound!, options)" => mixer_play,
-    "bxaudio.mixer.crossfade(mixer!, from, to!, seconds!, options)" => mixer_crossfade,
+    "bxaudio.mixer.crossfade(mixer!, from, to!, seconds!, options!)" => mixer_crossfade,
     "bxaudio.mixer.setVolume(mixer!, busOrVolume!, volume)" => mixer_set_volume,
     "bxaudio.mixer.getVolume(mixer!, bus)" => mixer_get_volume,
-    "bxaudio.mixer.stopAll(mixer!, bus, fadeSeconds=0)" => mixer_stop_all,
+    "bxaudio.mixer.stopAll(mixer!, bus, fadeSeconds)" => mixer_stop_all,
     "bxaudio.mixer.getActiveCount(mixer!)" => mixer_active_count,
     "bxaudio.mixer.render(mixer!, seconds!)" => mixer_render,
     "bxaudio.mixer.waitUntilSilent(mixer!, timeoutSeconds!)" => mixer_wait,
@@ -604,8 +606,14 @@ fn mixer_get_volume(a: &Args) -> Result<V> {
 
 fn mixer_stop_all(a: &Args) -> Result<V> {
     let mixer = mixer_of(a)?;
-    if a.is_null(1) {
+    if a.is_null(1) && a.is_null(2) {
         mixer.stop_all();
+    } else if a.is_null(2) {
+        // as on the JVM, where the methods are stopAll() and stopAll( bus, fadeSeconds )
+        return Err(AudioError::new(
+            "BoxRuntimeException",
+            "stopAll takes no arguments, or a bus and the seconds to fade it out over, such as stopAll( \"music\", 0.5 )",
+        ));
     } else {
         mixer.stop_bus(&a.string(1, "bus")?, a.num(2, "fadeSeconds")?);
     }
