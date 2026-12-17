@@ -1,7 +1,7 @@
 //! Checked, resumable downloads, a port of `Downloader.java`. The proxy comes from HTTPS_PROXY and friends, as on the JVM.
 
 use crate::error::{AudioError, DOWNLOAD_FAILED, Result};
-use sha2::{Digest, Sha256};
+use sha2::Digest;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -33,8 +33,12 @@ fn stall_seconds() -> u64 {
 
 /// The SHA-256 of a file as lower case hex
 pub fn sha256(path: &Path) -> std::io::Result<String> {
+    digest(path, "SHA-256")
+}
+
+fn hash_file<D: Digest>(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
+    let mut hasher = D::new();
     let mut buf = vec![0u8; 1 << 16];
     loop {
         let n = file.read(&mut buf)?;
@@ -50,11 +54,32 @@ pub fn sha256(path: &Path) -> std::io::Result<String> {
         .collect())
 }
 
+/// The digest of a file as lower case hex, by its Java name: SHA-256, SHA-1 or MD5
+pub fn digest(path: &Path, algorithm: &str) -> std::io::Result<String> {
+    match algorithm {
+        "SHA-1" => hash_file::<sha1::Sha1>(path),
+        "MD5" => hash_file::<md5::Md5>(path),
+        _ => hash_file::<sha2::Sha256>(path),
+    }
+}
+
 /// Download a file of a known size and SHA-256 to `target`, keeping a partial file to resume from. `progress` gets the bytes so far.
 pub fn download(
     url: &str,
     target: &Path,
     expected_size: u64,
+    expected_hex: &str,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<()> {
+    download_checked(url, target, expected_size, "SHA-256", expected_hex, progress)
+}
+
+/// Download a file of a known size and digest (SHA-256, SHA-1 or MD5) to `target`, keeping a partial file to resume from
+pub fn download_checked(
+    url: &str,
+    target: &Path,
+    expected_size: u64,
+    algorithm: &str,
     expected_hex: &str,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<()> {
@@ -64,7 +89,7 @@ pub fn download(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent).map_err(|e| fail(url, e))?;
     }
-    download_locked(url, &target, expected_size, expected_hex, progress, true)?;
+    download_locked(url, &target, expected_size, algorithm, expected_hex, progress, true)?;
     crate::storage::claim(&target);
     Ok(())
 }
@@ -73,6 +98,7 @@ fn download_locked(
     url: &str,
     target: &Path,
     expected_size: u64,
+    algorithm: &str,
     expected_hex: &str,
     progress: &mut dyn FnMut(u64, u64),
     may_retry: bool,
@@ -80,7 +106,7 @@ fn download_locked(
     let io = |e: std::io::Error| fail(url, e);
     if target.is_file()
         && std::fs::metadata(target).map(|m| m.len()).unwrap_or(0) == expected_size
-        && sha256(target)
+        && digest(target, algorithm)
             .map_err(io)?
             .eq_ignore_ascii_case(expected_hex)
     {
@@ -131,6 +157,7 @@ fn download_locked(
                         url,
                         target,
                         expected_size,
+                        algorithm,
                         expected_hex,
                         progress,
                         false,
@@ -179,7 +206,7 @@ fn download_locked(
     }
     let size = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if size != expected_size
-        || !sha256(&part)
+        || !digest(&part, algorithm)
             .map_err(io)?
             .eq_ignore_ascii_case(expected_hex)
     {
@@ -187,7 +214,7 @@ fn download_locked(
         return Err(AudioError::new(
             DOWNLOAD_FAILED,
             format!(
-                "The download of {url} is not the file that was expected (size or SHA-256 does not match). It was removed, try again."
+                "The download of {url} is not the file that was expected (size or {algorithm} does not match). It was removed, try again."
             ),
         ));
     }

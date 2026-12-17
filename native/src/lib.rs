@@ -28,6 +28,7 @@ pub mod stretch;
 pub mod synth;
 pub mod tags;
 pub mod timeline;
+pub mod voices;
 pub mod web;
 
 use matchbox_plugin_sdk::*;

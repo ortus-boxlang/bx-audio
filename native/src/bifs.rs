@@ -37,6 +37,7 @@ mod files;
 mod fx;
 mod meta;
 mod music;
+mod speech;
 pub use music::{CURVE_METHODS, SAMPLER_METHODS, TIMELINE_METHODS};
 
 /// Every function of the plugin: its signature and its callback
@@ -47,6 +48,7 @@ pub fn table() -> Vec<(&'static str, matchbox_plugin_sdk::Invoke)> {
     all.extend(fx::table());
     all.extend(meta::table());
     all.extend(music::table());
+    all.extend(speech::table());
     all
 }
 

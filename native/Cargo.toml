@@ -29,6 +29,7 @@ flate2 = "=1.1.11"
 crc32fast = "=1.5.6"
 # Checking downloads
 sha2 = "=0.10.9"
+sha1 = "=0.10.6"
 # Downloads of FFmpeg and voices, through the proxy of the environment
 ureq = { version = "=2.12.1", default-features = false, features = ["tls", "native-certs", "proxy-from-env"] }
 # Unpacking the FFmpeg download
