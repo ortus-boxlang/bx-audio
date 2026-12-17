@@ -35,6 +35,7 @@ macro_rules! bifs {
 mod analysis;
 mod files;
 mod fx;
+mod meta;
 mod music;
 pub use music::{CURVE_METHODS, SAMPLER_METHODS, TIMELINE_METHODS};
 
@@ -44,6 +45,7 @@ pub fn table() -> Vec<(&'static str, matchbox_plugin_sdk::Invoke)> {
     all.extend(analysis::table());
     all.extend(files::table());
     all.extend(fx::table());
+    all.extend(meta::table());
     all.extend(music::table());
     all
 }

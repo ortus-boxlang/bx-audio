@@ -93,7 +93,7 @@ fn sampler_arg(a: &Args, i: usize) -> Result<Arc<Sampler>> {
 }
 
 /// `Numbers.toDouble`: a number, or text that reads as one
-fn to_double(v: Option<&V>, what: &str) -> Result<f64> {
+pub(crate) fn to_double(v: Option<&V>, what: &str) -> Result<f64> {
     let n = match v {
         Some(V::Num(n)) => *n,
         Some(V::Int(i)) => *i as f64,

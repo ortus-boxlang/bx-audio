@@ -25,6 +25,7 @@ pub mod sampler;
 pub mod storage;
 pub mod stretch;
 pub mod synth;
+pub mod tags;
 pub mod timeline;
 
 use matchbox_plugin_sdk::*;
