@@ -94,6 +94,57 @@ pub fn list<S: AsRef<str>>(items: impl IntoIterator<Item = S>) -> String {
     )
 }
 
+/// `String.format( Locale.ROOT, "%.<places>f", value )`: Java rounds the shortest decimal digits of the double half up, so
+/// 0.125 is 0.13 and 1.005 is 1.01, where Rust would round the exact binary value
+pub fn fixed(value: f64, places: usize) -> String {
+    if !value.is_finite() {
+        return if value.is_nan() {
+            "NaN".into()
+        } else if value > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
+    }
+    let negative = value.is_sign_negative();
+    // Display never uses an exponent and gives the shortest digits that read back as the same double
+    let text = format!("{}", value.abs());
+    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
+    let mut digits: Vec<u8> = whole.bytes().chain(fraction.bytes()).map(|b| b - b'0').collect();
+    let point = whole.len();
+    let keep = point + places;
+    let round_up = digits.len() > keep && digits[keep] >= 5;
+    digits.resize(keep, 0);
+    let mut point = point;
+    if round_up {
+        let mut i = keep;
+        loop {
+            if i == 0 {
+                digits.insert(0, 1);
+                point += 1;
+                break;
+            }
+            i -= 1;
+            if digits[i] == 9 {
+                digits[i] = 0;
+            } else {
+                digits[i] += 1;
+                break;
+            }
+        }
+    }
+    let text: String = digits.iter().map(|d| (d + b'0') as char).collect();
+    let (w, f) = text.split_at(point);
+    let w = if w.is_empty() { "0" } else { w };
+    // Java keeps the sign of a negative value that rounds to zero, and of -0.0
+    let sign = if negative { "-" } else { "" };
+    if places == 0 {
+        format!("{sign}{w}")
+    } else {
+        format!("{sign}{w}.{f}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +170,26 @@ mod tests {
         assert_eq!(round(-2.5), -2);
         assert_eq!(round(0.49999999999999994), 0);
         assert_eq!(rint(2.5), 2.0);
+    }
+
+    #[test]
+    fn fixed_matches_string_format() {
+        let cases = [
+            (-0.001, "-0.00", "-0.0"),
+            (-0.0, "-0.00", "-0.0"),
+            (0.125, "0.13", "0.1"),
+            (1.005, "1.01", "1.0"),
+            (2.675, "2.68", "2.7"),
+            (0.995, "1.00", "1.0"),
+            (99.995, "100.00", "100.0"),
+            (1e-7, "0.00", "0.0"),
+            (123456.785, "123456.79", "123456.8"),
+            (0.5, "0.50", "0.5"),
+            (80.25, "80.25", "80.3"),
+        ];
+        for (v, two, one) in cases {
+            assert_eq!(fixed(v, 2), two, "{v}");
+            assert_eq!(fixed(v, 1), one, "{v}");
+        }
     }
 }

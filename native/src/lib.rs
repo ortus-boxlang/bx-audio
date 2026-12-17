@@ -13,6 +13,7 @@ pub mod error;
 pub mod ffmpeg;
 pub mod fft;
 pub mod home;
+pub mod image;
 pub mod host;
 pub mod jfmt;
 pub mod jrandom;

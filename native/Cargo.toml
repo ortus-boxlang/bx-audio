@@ -24,6 +24,9 @@ symphonia = { version = "=0.5.5", default-features = false, features = ["mp3"] }
 libloading = "=0.8.9"
 # Reading the FFprobe output and the voice catalog
 serde_json = "=1.0.149"
+# PNG pictures of waveforms and spectrograms: deflate and the chunk checksum
+flate2 = "=1.1.11"
+crc32fast = "=1.5.6"
 # Checking downloads
 sha2 = "=0.10.9"
 # Downloads of FFmpeg and voices, through the proxy of the environment
