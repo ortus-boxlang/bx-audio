@@ -32,6 +32,7 @@ macro_rules! bifs {
     };
 }
 
+mod analysis;
 mod files;
 mod fx;
 mod music;
@@ -40,6 +41,7 @@ pub use music::{CURVE_METHODS, SAMPLER_METHODS, TIMELINE_METHODS};
 /// Every function of the plugin: its signature and its callback
 pub fn table() -> Vec<(&'static str, matchbox_plugin_sdk::Invoke)> {
     let mut all = core();
+    all.extend(analysis::table());
     all.extend(files::table());
     all.extend(fx::table());
     all.extend(music::table());

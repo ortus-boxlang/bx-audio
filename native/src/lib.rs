@@ -1,6 +1,7 @@
 //! The MatchBox (native) backend of bx-audio: the same functions as the JVM module, as a MatchBox plugin.
 #![allow(clippy::needless_range_loop)]
 
+pub mod analysis;
 pub mod bifs;
 pub mod buffer;
 pub mod codec;
