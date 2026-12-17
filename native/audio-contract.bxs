@@ -146,6 +146,67 @@ mixer.render( 0.05 );
 same( mixer.getActiveCount(), 0, "stopAll" );
 mixer.close();
 
+// Analysis
+gapped = audioConcat( [ audioSilence( 0.4, 1 ), audioOsc( "sine", 440, 0.5 ), audioSilence( 0.6, 1 ), audioOsc( "saw", 220, 0.3 ) ] );
+quiet = audioDetectSilence( gapped );
+same( quiet.len(), 2, "detect silence" );
+near( quiet[ 2 ].start, 0.9, 1e-9, "silence start" );
+near( quiet[ 2 ].duration, 0.6, 1e-9, "silence duration" );
+same( audioInfo( audioTrimSilence( gapped ) ).frames, 61740, "trim silence" );
+beatBar = audioConcat( [ audioDrum( "kick" ), audioSilence( 0.3, 1 ), audioDrum( "snare" ), audioSilence( 0.5, 1 ) ] );
+tempo = audioBpm( audioConcat( [ beatBar, beatBar, beatBar, beatBar, beatBar, beatBar, beatBar, beatBar ] ) );
+near( tempo.bpm, 92.1020244177522, 1e-6, "bpm" );
+same( tempo.beats.len(), 17, "beats" );
+spectrum = audioFft( audioOsc( "sine", 1000, 0.5 ), 1024, 0.1 );
+same( spectrum.magnitudes.len(), 513, "fft bins" );
+near( spectrum.magnitudes[ 24 ], 0.9691861836571368, 1e-6, "fft peak" );
+same( audioSpectrum( gapped, 8 ).len(), 8, "spectrum bands" );
+same( audioSpectrogram( gapped, 6, 5 ).len(), 5, "spectrogram frames" );
+same( audioWaveform( gapped, 30 ).len(), 30, "waveform points" );
+fails( () => audioFft( gapped, 1000 ), "bxaudio.invalidArgument", "fft size" );
+
+// Pictures: the SVG text is the same on every runtime
+svg = audioWaveformImage( gapped, 50, 20 );
+same( hash( svg ), "c5e0a9a26e11dc01304ffae133fde513", "waveform svg" );
+png = audioSpectrogramImage( gapped, 64, 32 );
+same( isBinary( png ), true, "spectrogram png" );
+same( left( audioSpectrogramImage( gapped, 64, 32, "svg" ), 4 ), "<svg", "spectrogram svg" );
+fails( () => audioWaveformImage( gapped, 4 ), "bxaudio.invalidArgument", "picture size" );
+
+// Tags
+for ( kind in [ "wav", "flac", "mp3" ] ) {
+	tagged = audioSave( sine, out & "tagged." & kind );
+	audioTags( tagged, { title : "Mine Sweeper", artist : "Ortus", track : "3/12", cover : png,
+		chapters : [ { start : 0, title : "Intro" }, { start : 0.25, title : "Main" } ] } );
+	tags = audioTags( tagged );
+	same( tags.format, kind, "tag format " & kind );
+	same( tags.title, "Mine Sweeper", "tag title " & kind );
+	same( tags.track, "3/12", "tag track " & kind );
+	same( tags.chapters.len(), 2, "tag chapters " & kind );
+	same( isNull( tags.cover ), kind == "wav", "tag cover " & kind );
+	same( audioInfo( tagged ).frames, audioInfo( sine ).frames, "tags keep the audio " & kind );
+}
+fails( () => audioTags( out & "tagged.wav", { nope : 1 } ), "bxaudio.invalidArgument", "unknown tag" );
+
+// Markers, subtitles, sprites and HTTP responses
+marks = [ { time : 12.5, label : "Chorus" }, { time : 0, label : "Intro" } ];
+same( audioMarkers( marks, "youtube" ), "0:00 Intro" & char( 10 ) & "0:13 Chorus" & char( 10 ), "youtube chapters" );
+same( listFirst( audioMarkers( marks, "csv" ), char( 10 ) ), "time,label,duration", "csv markers" );
+same( audioSubtitles( [ { start : 0, end : 1.5, text : "Boom" } ], "vtt" ), "WEBVTT" & char( 10 ) & char( 10 ) & "00:00:00.000 --> 00:00:01.500" & char( 10 ) & "Boom" & char( 10 ) & char( 10 ), "subtitles" );
+sprite = audioSprite( { boom : drum, sweep : sweep }, 0.1, out & "sprite.wav" );
+near( sprite.sprites.sweep.start, drum.getDurationSeconds() + 0.1, 1e-9, "sprite start" );
+same( fileExists( sprite.mapPath ), true, "sprite map" );
+response = audioHttpResponse( out & "sprite.wav", { headers : { range : "bytes=0-3" } } );
+same( response.status, 206, "range status" );
+same( response.headers[ "Content-Range" ], "bytes 0-3/" & getFileInfo( out & "sprite.wav" ).size, "content range" );
+same( audioHttpResponse( out & "sprite.wav", { headers : { "if-none-match" : response.headers.ETag } } ).status, 304, "not modified" );
+
+// The voice catalog works everywhere; speaking needs the speech engine
+same( audioVoices( engine = "kokoro" ).len() > 0, true, "voice catalog" );
+same( audioLicenses().len(), 7, "licenses" );
+same( find( "No credit is required for joe", audioCredits( "joe" ) ) > 0, true, "credits" );
+fails( () => audioCredits( "nobody" ), "bxaudio.voiceNotFound", "unknown voice" );
+
 live = audioMixer( output = "null" );
 held = live.play( loop, { loop : true } );
 sleep( 300 );
