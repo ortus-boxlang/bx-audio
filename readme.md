@@ -348,6 +348,16 @@ agent.run( "Cut the first 5 seconds off intro.wav and normalize it" )
 
 The tools work on files, write new files and never overwrite one, and stay inside the folders of the `ai.allowedPaths` setting (the temp folder and the working directory by default). See [AI agent tools](docs/guides/ai-tools.md).
 
+## MatchBox (native)
+
+The same bx-audio package also runs on [MatchBox](https://github.com/ortus-boxlang/matchbox), with no JVM, interpreted or compiled into a native binary. The release zip carries a Rust plugin next to the JVM jar, and MatchBox picks it up from `matchbox.artifacts` in `box.json`. Every function and member function is there, with the same names, arguments and errors:
+
+- Synthesis, editing, effects, loudness, mastering, time stretch and pitch shift, analysis, pictures, tags, markers, subtitles, sprites and HTTP responses
+- WAV, FLAC and MP3, other formats through FFmpeg, and the real time mixer on the speakers or the null output
+- The voice catalog and voice downloads
+
+Text to speech (`audioSpeak`, `audioSpeakCues`) runs on the JVM only, since its engine is a set of Java libraries: on MatchBox it fails with `bxaudio.notSupported`. The AI agent tools need bx-ai, which is JVM only. See [`native/README.md`](native/README.md) for the other differences, the numbers, and how to build and test the plugin.
+
 ## Examples
 
 The [examples catalog](examples/) holds complete pieces of music made from code, with no samples or licensing concerns. Start with [Pop Drive](examples/01-pop-drive/), a 55 second pop track that was checked against an original numpy script, then [Lofi](examples/02-lofi/), [House](examples/03-house/), [Ambient](examples/04-ambient/), [Techno](examples/05-techno/), [Synthwave](examples/06-synthwave/), [Cinematic](examples/07-cinematic/), [Chiptune](examples/08-chiptune/), five original 8 bit tracks, [Game sound effects](examples/09-sfx/), ten sounds you can export as a pack, and [Jazz](examples/10-jazz/), [Rock](examples/11-rock/), a [Voice-over](examples/12-voiceover/) with music that ducks under a spoken voice, a complete [Trailer](examples/13-trailer/) soundtrack (music cut to the video, voice-over, captions, mastering, mux) [Game audio](examples/14-game-audio/) (a mixer session, loops, variations, a sprite), [Sampler](examples/16-sampler/) and [The BxAudio theme](examples/15-theme/).
@@ -420,7 +430,7 @@ Paths are relative to the folder you run the command in. Run `bx-audio help <com
 
 ## Licensing
 
-The module is Apache 2.0. Text to speech downloads the Voices engine (Apache 2 and MIT) and the voices you choose, each with its own license (Kokoro is Apache 2), see [docs/voices.md](docs/voices.md). FLAC is encoded and decoded by code in this module. FFmpeg, when used, is a separate program found on your computer or downloaded from its provider (macOS and Linux builds by martin-riedl.de, Windows builds by gyan.dev), started as a process and never bundled; its builds carry their own licenses, see https://ffmpeg.org/legal.html. MP3 uses JLayer and jump3r (both LGPL), shipped as separate, replaceable jars in the module's `libs/` folder and never bundled into the module jar. Without them WAV still works and MP3 calls raise a clear error. MP3 encoding needs the `java.desktop` module in the JVM. Details and license texts: `licenses/THIRD-PARTY.md`.
+The module is Apache 2.0. Text to speech downloads the Voices engine (Apache 2 and MIT) and the voices you choose, each with its own license (Kokoro is Apache 2), see [docs/voices.md](docs/voices.md). FLAC is encoded and decoded by code in this module. FFmpeg, when used, is a separate program found on your computer or downloaded from its provider (macOS and Linux builds by martin-riedl.de, Windows builds by gyan.dev), started as a process and never bundled; its builds carry their own licenses, see https://ffmpeg.org/legal.html. MP3 uses JLayer and jump3r (both LGPL), shipped as separate, replaceable jars in the module's `libs/` folder and never bundled into the module jar. Without them WAV still works and MP3 calls raise a clear error. MP3 encoding needs the `java.desktop` module in the JVM. On MatchBox, MP3 is decoded by Symphonia (MPL 2.0) and encoded by the LAME library of the system, or by FFmpeg, loaded at run time and never bundled. Details and license texts: `licenses/THIRD-PARTY.md`.
 
 ## Documentation
 

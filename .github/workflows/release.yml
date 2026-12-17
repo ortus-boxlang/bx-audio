@@ -96,6 +96,27 @@ jobs:
       - name: Run the tests
         run: ./gradlew test --stacktrace --console=plain
 
+      # Builds the MatchBox native plugin that ships in the same bx-audio zip.
+      # After the tests, since running them packages build/module again without it.
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      # Build the plugin against glibc 2.28, not the runner's own, so it loads on older systems too
+      - name: Setup cargo-zigbuild
+        run: |
+          pip install ziglang
+          cargo install --locked cargo-zigbuild
+
+      - name: Add the MatchBox native plugin
+        env:
+          MATCHBOX_GLIBC: "2.28"
+        run: |
+          # One module, one zip, one version: the JVM jar plus the native plugin under matchbox.artifacts
+          ./gradlew build -x test --stacktrace --console=plain -PmatchboxTargets=x86_64-unknown-linux-gnu
+          ./.github/scripts/check-glibc.sh build/module/native/x86_64-unknown-linux-gnu/libbx_audio_native.so "$MATCHBOX_GLIBC"
+
       - name: Commit Changelog [unreleased] with latest version
         uses: EndBug/add-and-commit@v11.1.1
         if: env.SNAPSHOT == 'false'
