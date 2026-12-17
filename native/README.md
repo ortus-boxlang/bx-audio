@@ -46,6 +46,7 @@ Sample values match the JVM within 1e-7 (the largest difference seen in the cont
 - PNG pictures have the same pixels, but the compressed bytes differ (a different zlib), so their hashes differ.
 - MatchBox prints a double with fewer digits than the JVM (`1.16` where the JVM prints `1.1600000000000001`). The values are the same: only their text differs.
 - The `bx-audio` command line (`Cli.bx`) has not been tried on MatchBox.
+- On Linux, when ALSA finds no sound card, ALSA itself prints a few lines to standard error before `output="speakers"` fails with its error.
 
 ## Build
 
@@ -66,7 +67,7 @@ Build the package with the native plugin added (`zipModuleStructure` runs after 
 java -jar src/test/resources/libs/boxlang-1.18.0-snapshot.jar native/package.bxs build/module x86_64-unknown-linux-gnu
 ```
 
-`native/package.bxs`, a BoxLang script, runs `cargo build --release`, copies the library into `build/module/native/<target>/` and records its path and SHA-256 in `build/module/box.json`. Several targets can be given, separated by commas; you supply the cross compilation toolchains. `MATCHBOX_GLIBC=2.28` builds a Linux target against that glibc with cargo-zigbuild.
+`native/package.bxs`, a BoxLang script, runs `cargo build --release`, copies the library into `build/module/native/<target>/` and records its path and SHA-256 in `build/module/box.json`. Several targets can be given, separated by commas; you supply the cross compilation toolchains. `MATCHBOX_GLIBC=2.28` builds a Linux target against that glibc with cargo-zigbuild. CI builds `x86_64-unknown-linux-gnu` against glibc 2.28 for releases.
 
 ## Tests
 
