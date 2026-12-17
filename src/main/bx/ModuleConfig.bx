@@ -143,6 +143,11 @@ class {
 		// Take the audio tools out of the bx-ai registry, so a reload does not leave tools that point at an unloaded module
 		unregisterAiTools();
 
+		// The MatchBox (native) backend has no Java classes: its mixers stop with the process
+		if ( boxRuntime.getFunctionService().hasGlobalFunction( "bxaudio.native" ) ) {
+			return;
+		}
+
 		// Close the mixers that are still open and the speech engine, so a reload starts clean
 		try {
 			createObject( "java", "ortus.boxlang.modules.audio.util.Lifecycle" ).shutdown();

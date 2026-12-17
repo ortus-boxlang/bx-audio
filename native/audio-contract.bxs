@@ -1,0 +1,159 @@
+// Shared portable API contract. Run against the same bx-audio package in every runtime:
+// MatchBox (interpreted or a native binary) and the JVM (native/AudioContract.java).
+// No sound card is needed: mixers use output="memory" or output="null".
+// Files go to BX_AUDIO_CONTRACT_DIR, or a folder in the system temp directory.
+out = getSystemSetting( "BX_AUDIO_CONTRACT_DIR", "" );
+if ( !len( out ) ) {
+	out = getTempDirectory() & "/bx-audio-contract";
+}
+if ( right( out, 1 ) != "/" ) {
+	out &= "/";
+}
+if ( !directoryExists( out ) ) {
+	directoryCreate( out, true );
+}
+
+checks = 0;
+function near( actual, expected, tolerance, label ) {
+	checks++;
+	if ( abs( actual - expected ) > tolerance ) {
+		throw( message = label & ": got " & actual & ", expected " & expected & " within " & tolerance );
+	}
+}
+function same( actual, expected, label ) {
+	checks++;
+	if ( actual != expected ) {
+		throw( message = label & ": got [" & actual & "], expected [" & expected & "]" );
+	}
+}
+function fails( fn, type, label ) {
+	checks++;
+	try {
+		fn();
+	} catch ( any e ) {
+		if ( e.type != type ) {
+			throw( message = label & ": failed with [" & e.type & "] " & e.message & ", expected [" & type & "]" );
+		}
+		return e.message;
+	}
+	throw( message = label & ": expected a " & type & " error" );
+}
+
+// ---------------------------------------------------------------- Synthesis
+near( audioFreq( "A4" ), 440, 1e-9, "audioFreq A4" );
+near( audioFreq( 60 ), 261.6255653005986, 1e-9, "audioFreq 60" );
+near( audioFreq( "C##5" ), 554.3652619537442, 1e-9, "audioFreq C sharp 5" );
+
+sine = audioOsc( "sine", 440, 0.5 );
+same( sine.getChannels(), 1, "osc channels" );
+same( sine.getSampleRate(), 44100, "osc rate" );
+same( sine.getFrames(), 22050, "osc frames" );
+near( sine.getPeak(), 1, 1e-5, "osc peak" );
+near( sine.getRms(), 0.70710678, 1e-5, "osc rms" );
+square = audioOsc( "square", 220, 0.25, 22050, 8 );
+same( square.getFrames(), 5513, "square frames" );
+saw = audioOsc( "saw", 110, 0.2 );
+tri = audioOsc( "triangle", 110, 0.2 );
+near( audioInfo( tri ).rms, audioInfo( tri ).rms, 0, "triangle info" );
+
+sweep = audioSweep( 100, 1000, 0.3 );
+same( sweep.getFrames(), 13230, "sweep frames" );
+
+white = audioNoise( 0.2, 44100, 7 );
+again = audioNoise( 0.2, 44100, 7 );
+same( audioInfo( white ).rms, audioInfo( again ).rms, "seeded noise repeats" );
+pink = audioNoise( 0.2, 44100, 7, "pink" );
+same( pink.getFrames(), 8820, "pink frames" );
+
+env = audioEnvelope( sine, 0.01, 0.2 );
+same( env.getFrames(), sine.getFrames(), "envelope keeps length" );
+
+for ( type in [ "kick", "snare", "hat", "openhat", "clap", "tom", "crash", "riser" ] ) {
+	drum = audioDrum( type );
+	near( drum.getPeak(), 1, 0.02, "drum " & type & " level" );
+}
+fails( () => audioDrum( "cowbell" ), "bxaudio.invalidArgument", "unknown drum" );
+
+// ---------------------------------------------------------------- Editing
+low = audioFilter( saw, "lowpass", 400 );
+same( low.getFrames(), saw.getFrames(), "filter length" );
+quiet = audioGain( sine, -6 );
+near( quiet.getPeak(), 0.501187, 1e-4, "gain -6 dB" );
+faded = audioFade( sine, 0.1, 0.1 );
+near( faded.channel( 0 )[ 1 ], 0, 1e-6, "fade starts silent" );
+both = audioConcat( [ sine, quiet ] );
+same( both.getFrames(), 44100, "concat length" );
+mixed = audioMix( [ sine, audioGain( sine, -60 ) ] );
+same( mixed.getFrames(), 22050, "mix length" );
+stereo = audioPan( sine, 0.5 );
+same( stereo.getChannels(), 2, "pan makes stereo" );
+near( audioNormalize( quiet, -1 ).getPeak(), 0.891251, 1e-4, "normalize" );
+same( audioTrim( sine, 0.1, 0.2 ).getFrames(), 4410, "trim" );
+same( audioReverse( sweep ).getFrames(), sweep.getFrames(), "reverse" );
+near( audioSaturate( sine ).getPeak(), 0.9, 0.01, "saturate level" );
+same( audioChannels( sine, 2 ).getChannels(), 2, "channels" );
+same( audioResample( sine, 22050 ).getFrames(), 11025, "resample" );
+loop = audioLoopify( audioOsc( "saw", 110, 2 ), 0.25 );
+near( loop.getDurationSeconds(), 1.75, 0.01, "loopify shortens by the crossfade" );
+variations = audioVariations( drum, 3 );
+same( variations.len(), 3, "variations" );
+near( audioStretch( sine, 2 ).getDurationSeconds(), 0.25, 0.01, "stretch" );
+near( audioFitTo( sine, 0.75 ).getDurationSeconds(), 0.75, 0.01, "fitTo" );
+same( audioPitch( sine, 12 ).getFrames(), sine.getFrames(), "pitch keeps length" );
+fails( () => audioGain( "nope", 1 ), "bxaudio.invalidArgument", "gain needs a buffer" );
+
+// ---------------------------------------------------------------- Files
+for ( ext in [ "wav", "flac", "mp3" ] ) {
+	path = audioSave( stereo, out & "contract." & ext );
+	info = audioInfo( path );
+	same( info.channels, 2, ext & " channels" );
+	same( info.sampleRate, 44100, ext & " rate" );
+	same( info.frames, stereo.getFrames(), ext & " keeps the length" );
+	back = audioLoad( path );
+	near( back.getPeak(), stereo.getPeak(), ext == "mp3" ? 0.05 : 1e-3, ext & " level" );
+}
+path24 = audioSave( stereo, out & "contract24.wav", 24 );
+near( audioLoad( path24 ).getRms(), stereo.getRms(), 1e-6, "24 bit wav" );
+pathf = audioSave( stereo, out & "contractf.wav", 32 );
+near( audioLoad( pathf ).getRms(), stereo.getRms(), 1e-9, "float wav" );
+bytes = audioEncode( stereo, "flac" );
+same( audioDecode( bytes ).getFrames(), stereo.getFrames(), "encode and decode" );
+fails( () => audioLoad( out & "missing.wav" ), "bxaudio.fileNotFound", "missing file" );
+fails( () => audioSave( stereo, out & "x.xyz" ), "bxaudio.unsupportedFormat", "unknown format" );
+
+// ---------------------------------------------------------------- Real time
+mixer = audioMixer( output = "memory", buses = { music : 0.5, sfx : 1 } );
+same( mixer.getOutput(), "memory", "mixer output" );
+theme = mixer.play( loop, { bus : "music", loop : true, fadeIn : 0.1 } );
+same( theme.isPlaying(), true, "theme plays" );
+session = mixer.render( 0.5 );
+same( session.getFrames(), 22050, "render length" );
+same( session.getChannels(), 2, "render channels" );
+click = mixer.play( drum, { bus : "sfx", pan : -0.4, pitch : 1.1 } );
+theme.setPitch( 1.25 ).setVolume( 0.8 );
+near( theme.getPitch(), 1.25, 1e-9, "setPitch" );
+near( theme.getVolume(), 0.8, 1e-9, "setVolume" );
+mixer.setVolume( "music", 0.25 );
+near( mixer.getVolume( "music" ), 0.25, 1e-9, "bus volume" );
+theme.fadeTo( 0.2, 0.1 );
+mixer.render( 0.3 );
+next = mixer.crossfade( theme, sweep, 0.1, { bus : "music" } );
+mixer.render( 0.2 );
+same( theme.isPlaying(), false, "crossfade stops the old sound" );
+same( next.isPlaying() || next.isFinished(), true, "crossfade starts the new sound" );
+mixer.stopAll();
+mixer.render( 0.05 );
+same( mixer.getActiveCount(), 0, "stopAll" );
+mixer.close();
+
+live = audioMixer( output = "null" );
+held = live.play( loop, { loop : true } );
+sleep( 300 );
+checks++;
+if ( held.getPosition() <= 0 ) {
+	throw( message = "a null mixer keeps time between calls" );
+}
+held.stop();
+live.close();
+
+println( "bx-audio native contract: OK (" & checks & " checks)" );

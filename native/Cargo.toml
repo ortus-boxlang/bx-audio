@@ -1,0 +1,41 @@
+[package]
+name = "bx-audio-native"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "The MatchBox (native) backend of the bx-audio BoxLang module"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Not published on crates.io: pinned to a MatchBox commit with the values, bytes, types, collections, integers, errors,
+# structs, paths and settings capabilities.
+matchbox-plugin-sdk = { git = "https://github.com/ortus-boxlang/matchbox", rev = "c0ac3359677a" }
+# MD5 of the samples in the FLAC stream info
+md-5 = "=0.10.6"
+# MP3 decoding (MPL-2.0), with the gapless LAME tag
+symphonia = { version = "=0.5.5", default-features = false, features = ["mp3"] }
+
+# Loading the system LAME library for MP3 encoding, so the LGPL encoder is never linked into the plugin
+libloading = "=0.8.9"
+# Reading the FFprobe output and the voice catalog
+serde_json = "=1.0.149"
+# Checking downloads
+sha2 = "=0.10.9"
+# Downloads of FFmpeg and voices, through the proxy of the environment
+ureq = { version = "=2.12.1", default-features = false, features = ["tls", "native-certs", "proxy-from-env"] }
+# Unpacking the FFmpeg download
+zip = { version = "=2.4.2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+cpal = "0.15"
+
+[profile.release]
+panic = "unwind"

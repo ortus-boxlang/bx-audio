@@ -22,3 +22,6 @@ out/
 !src/test/resources/**/*.wav
 site/
 .cache/
+
+### MatchBox native backend ###
+native/target/
