@@ -171,11 +171,13 @@ impl V {
         match self {
             V::Null => "null".into(),
             V::Bool(_) => "Boolean".into(),
-            V::Num(_) | V::Int(_) => "Number".into(),
+            // the simple class names the JVM reports
+            V::Num(_) => "Double".into(),
+            V::Int(_) => "Integer".into(),
             V::Str(_) => "String".into(),
             V::Arr(_) => "Array".into(),
             V::Map(_) => "Struct".into(),
-            V::Bin(_) => "Binary".into(),
+            V::Bin(_) => "byte[]".into(),
             V::Obj(o) => o.type_name().into(),
             V::Other => "Object".into(),
         }

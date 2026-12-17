@@ -18,6 +18,7 @@ pub mod host;
 pub mod jfmt;
 pub mod jrandom;
 pub mod loudness;
+pub mod markers;
 pub mod mixer;
 pub mod modulation;
 pub mod output;
@@ -27,6 +28,7 @@ pub mod stretch;
 pub mod synth;
 pub mod tags;
 pub mod timeline;
+pub mod web;
 
 use matchbox_plugin_sdk::*;
 

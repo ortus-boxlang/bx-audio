@@ -1,5 +1,5 @@
-//! Files, bytes and FFmpeg: audioLoad, audioSave, audioInfo, audioEncode, audioDecode, audioFfmpeg, audioFfmpegInstall, videoInfo and
-//! audioMux
+//! Files, bytes and FFmpeg: audioLoad, audioSave, audioInfo, audioEncode, audioDecode, audioFfmpeg, audioFfmpegInstall, videoInfo,
+//! audioMux and audioHttpResponse
 
 use crate::codec::{files, wav};
 use crate::error::{AudioError, FILE_NOT_FOUND, INVALID_ARGUMENT, IO, Result};
@@ -17,6 +17,7 @@ bifs! {
     "audioFfmpeg()" => audio_ffmpeg,
     "audioFfmpegInstall(onProgress)" => audio_ffmpeg_install,
     "videoInfo(path!)" => video_info,
+    "audioHttpResponse(source!, request, format=\"\", bitDepth=16, bitrate=0, maxAgeSeconds=3600, filename=\"\", download=false)" => audio_http_response,
     "audioMux(video!, audio!, output!, keepOriginal=false, originalDb=-12, offset=0, bitrate=0)" => audio_mux,
     // Asked for by ModuleConfig.bx to know the native backend is loaded; the name cannot be called as a function
     "bxaudio.native()" => native_info,
@@ -288,4 +289,109 @@ fn audio_mux(a: &Args) -> Result<V> {
         a.int(6, "bitrate")?,
     )?;
     Ok(path_string(&out))
+}
+
+fn audio_http_response(a: &Args) -> Result<V> {
+    use crate::web::{self, Content, Options};
+    let wanted = a.string(2, "format")?;
+    let bit_depth = a.int(3, "bitDepth")?;
+    let bitrate = a.int(4, "bitrate")?;
+    let (content, kind) = match a.value(0)? {
+        v @ V::Obj(crate::host::Object::Buffer(_)) => {
+            let f = if wanted.is_empty() { "mp3".to_string() } else { wanted.clone() };
+            let audio = require_buffer(&v, "source")?;
+            (Content::bytes(files::encode(&audio, &f, bit_depth, bitrate)?), files::mime_type(&f))
+        }
+        V::Bin(bytes) => {
+            let f = if wanted.is_empty() {
+                match web::sniff(&bytes) {
+                    Some(f) => f.to_string(),
+                    None => {
+                        return Err(AudioError::new(
+                            crate::error::UNSUPPORTED_FORMAT,
+                            "The binary data is not a format that could be recognised. Say what it is with the format argument",
+                        ));
+                    }
+                }
+            } else {
+                wanted.clone()
+            };
+            (Content::bytes(bytes), files::mime_type(&f))
+        }
+        V::Str(text) => {
+            let path = a.path(&text)?;
+            if !path.is_file() {
+                return Err(AudioError::new(
+                    FILE_NOT_FOUND,
+                    format!("The audio file [{}] does not exist", path.display()),
+                ));
+            }
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            // the extension with its dot, or the whole name when there is none
+            let ext = match name.rfind('.') {
+                Some(dot) => name[dot..].to_string(),
+                None => name.clone(),
+            };
+            let own = files::format_name(&ext);
+            if wanted.is_empty() || (own.is_some() && own == files::format_name(&wanted)) {
+                (Content::file(&path)?, files::mime_type(own.unwrap_or("")))
+            } else {
+                let audio = files::read(&path)?;
+                (
+                    Content::bytes(files::encode(&audio, &wanted, bit_depth, bitrate)?),
+                    files::mime_type(&wanted),
+                )
+            }
+        }
+        _ => {
+            return Err(AudioError::new(
+                INVALID_ARGUMENT,
+                "The source argument must be a file path, an audio buffer or binary data",
+            ));
+        }
+    };
+    let mut method = "GET".to_string();
+    let mut headers: Vec<(String, String)> = Vec::new();
+    if let Some(request) = a.opt_map(1, "request")? {
+        let req = V::Map(request);
+        if let Some(m) = req.get("method").filter(|v| !v.is_null()) {
+            method = m.as_text().unwrap_or_else(|| m.describe());
+        }
+        let source = match req.get("headers") {
+            Some(nested @ V::Map(_)) => nested.clone(),
+            _ => req.clone(),
+        };
+        if let V::Map(pairs) = source {
+            for (key, value) in pairs {
+                if !value.is_null() {
+                    let k = key.to_lowercase();
+                    let v = value.as_text().unwrap_or_else(|| value.describe());
+                    match headers.iter_mut().find(|(name, _)| *name == k) {
+                        Some(h) => h.1 = v,
+                        None => headers.push((k, v)),
+                    }
+                }
+            }
+        }
+    }
+    let result = web::respond(
+        &method,
+        &headers,
+        &content,
+        &Options {
+            content_type: kind.to_string(),
+            max_age_seconds: a.int(5, "maxAgeSeconds")?,
+            filename: a.string(6, "filename")?,
+            download: a.boolean(7, "download")?,
+        },
+    )?;
+    Ok(V::map([
+        ("status", V::Int(result.status)),
+        ("statusText", V::s(result.status_text)),
+        (
+            "headers",
+            V::Map(result.headers.into_iter().map(|(k, v)| (k, V::Str(v))).collect()),
+        ),
+        ("body", V::Bin(result.body)),
+    ]))
 }

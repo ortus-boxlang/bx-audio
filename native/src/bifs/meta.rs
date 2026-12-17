@@ -1,13 +1,20 @@
-//! Tags of files: audioTags
+//! Tags, markers, subtitles and sprites: audioTags, audioMarkers, audioSubtitles and audioSprite
+
+use std::sync::Arc;
 
 use super::music::to_double;
+use crate::buffer::AudioBuffer;
 use crate::error::{AudioError, FILE_NOT_FOUND, INVALID_ARGUMENT, IO, Result, TOO_LARGE, invalid};
 use crate::host::{Args, V};
+use crate::markers::{self, Cue, Json, Marker};
 use crate::tags::{self, Chapter, Cover, TEXT_KEYS, TagSet};
 
 bifs! {
     table;
     "audioTags(path!, tags)" => audio_tags,
+    "audioMarkers(markers!, format=\"json\", path=\"\", fps=30, total=0)" => audio_markers,
+    "audioSubtitles(cues!, format=\"srt\", path=\"\", offset=0)" => audio_subtitles,
+    "audioSprite(sounds!, gap=0.1, path=\"\")" => audio_sprite,
 }
 
 /// The largest cover a tag can hold
@@ -197,4 +204,163 @@ fn chapters(value: &V) -> Result<Vec<Chapter>> {
     }
     result.sort_by(|a, b| a.start.total_cmp(&b.start));
     Ok(result)
+}
+
+/// The text of a value, as `String.valueOf`
+fn text_of(v: &V) -> String {
+    match v {
+        V::Null => "null".into(),
+        other => other.as_text().unwrap_or_else(|| other.describe()),
+    }
+}
+
+/// Write text to a file, creating its folder
+fn write_text(a: &Args, file: &str, text: &str) -> Result<()> {
+    let fail = |e: std::io::Error| AudioError::new(IO, format!("Could not write [{file}]: {e}"));
+    let target = a.path(file)?;
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(fail)?;
+    }
+    std::fs::write(&target, text).map_err(fail)
+}
+
+fn audio_markers(a: &Args) -> Result<V> {
+    let mut list = Vec::new();
+    for entry in a.array(0, "markers")? {
+        let time = entry.get("time").filter(|v| !v.is_null());
+        let (V::Map(_), Some(time)) = (&entry, time) else {
+            return invalid(
+                "Each marker must be a struct with a time in seconds and a label, such as { time: 12.5, label: \"Chorus\" }",
+            );
+        };
+        let duration = match entry.get("duration").filter(|v| !v.is_null()) {
+            None => 0.0,
+            Some(d) => to_double(Some(d), "the duration of a marker")?,
+        };
+        list.push(Marker {
+            time: to_double(Some(time), "the time of a marker")?,
+            label: entry.get("label").map(text_of).unwrap_or_default(),
+            duration,
+        });
+    }
+    let text = markers::format_markers(&list, &a.string(1, "format")?, a.int(3, "fps")?, a.num(4, "total")?)?;
+    let file = a.string(2, "path")?;
+    if !file.trim().is_empty() {
+        write_text(a, &file, &text)?;
+    }
+    Ok(V::Str(text))
+}
+
+fn audio_subtitles(a: &Args) -> Result<V> {
+    let mut list = Vec::new();
+    for entry in a.array(0, "cues")? {
+        let field = |k: &str| entry.get(k).filter(|v| !v.is_null());
+        let (V::Map(_), Some(start), Some(end), Some(text)) = (&entry, field("start"), field("end"), field("text")) else {
+            return invalid(
+                "Each cue must be a struct with start, end and text, such as { start: 0, end: 2.5, text: \"Hello\" }",
+            );
+        };
+        list.push(Cue {
+            start: to_double(Some(start), "the start of a cue")?,
+            end: to_double(Some(end), "the end of a cue")?,
+            text: text_of(text),
+        });
+    }
+    let text = markers::format_subtitles(&list, &a.string(1, "format")?, a.num(3, "offset")?)?;
+    let file = a.string(2, "path")?;
+    if !file.trim().is_empty() {
+        write_text(a, &file, &text)?;
+    }
+    Ok(V::Str(text))
+}
+
+fn audio_sprite(a: &Args) -> Result<V> {
+    let given = a.map(0, "sounds")?;
+    if given.is_empty() {
+        return invalid("sounds must have at least one sound");
+    }
+    let gap = a.num(1, "gap")?;
+    let mut buffers: Vec<Arc<AudioBuffer>> = Vec::new();
+    let mut sprites = Vec::new();
+    let mut map = Vec::new();
+    let mut clock = 0.0;
+    for (name, value) in &given {
+        let sound = crate::host::require_buffer(value, &format!("sounds.{name}"))?;
+        if let Some(first) = buffers.first().cloned() {
+            if sound.channels() != first.channels() || sound.rate() != first.rate() {
+                return invalid(format!(
+                    "All sounds in a sprite must have the same channels and sample rate: [{name}] is {} ch {} Hz but the first is {} ch {} Hz. Use audioChannels() and audioResample().",
+                    sound.channels(),
+                    sound.rate(),
+                    first.channels(),
+                    first.rate()
+                ));
+            }
+            if gap > 0.0 {
+                let s = AudioBuffer::silence_seconds(gap, first.channels() as i64, first.rate())?;
+                clock += s.duration();
+                buffers.push(Arc::new(s));
+            }
+        }
+        let length = sound.duration();
+        sprites.push((
+            name.clone(),
+            V::map([
+                ("start", V::Num(clock)),
+                ("end", V::Num(clock + length)),
+                ("duration", V::Num(length)),
+            ]),
+        ));
+        map.push((
+            name.clone(),
+            Json::List(vec![
+                Json::Long(crate::jfmt::round(clock * 1000.0)),
+                Json::Long(crate::jfmt::round(length * 1000.0)),
+            ]),
+        ));
+        buffers.push(sound);
+        clock += length;
+    }
+    let parts: Vec<&AudioBuffer> = buffers.iter().map(|b| &**b).collect();
+    let joined = crate::dsp::concat(&parts)?;
+    let mut result = Vec::new();
+    let file = a.string(2, "path")?;
+    let mut paths = Vec::new();
+    if !file.trim().is_empty() {
+        let target = a.path(&file)?;
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                AudioError::new(
+                    IO,
+                    format!("Could not create the folder of [{}]: {e}", target.display()),
+                )
+            })?;
+        }
+        crate::codec::files::write(&joined, &target, 16, 0)?;
+        let name = target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let stem = match name.rfind('.') {
+            Some(dot) => &name[..dot],
+            None => name.as_str(),
+        };
+        let map_file = target.with_file_name(format!("{stem}.json"));
+        let howler = Json::Object(vec![
+            ("src".into(), Json::List(vec![Json::Text(name.clone())])),
+            ("sprite".into(), Json::Object(map)),
+        ]);
+        std::fs::write(&map_file, markers::pretty(&howler) + "\n").map_err(|e| {
+            AudioError::new(
+                IO,
+                format!("Could not write [{}]: {e}", map_file.display()),
+            )
+        })?;
+        paths.push(("path".to_string(), V::Str(target.to_string_lossy().into_owned())));
+        paths.push(("mapPath".to_string(), V::Str(map_file.to_string_lossy().into_owned())));
+    }
+    result.push(("audio".to_string(), V::buffer(joined)));
+    result.push(("sprites".to_string(), V::Map(sprites)));
+    result.extend(paths);
+    Ok(V::Map(result))
 }
