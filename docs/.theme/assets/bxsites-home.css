@@ -277,9 +277,19 @@
 	height: 16px;
 }
 
-@media (max-width: 760px) {
-	.bxh-navlinks {
+/* No burger on this home page: below 1180px the text links drop out and only the Platform menu stays. */
+@media (max-width: 1180px) {
+	.bxh-navlinks > a {
 		display: none;
+	}
+	.bxh-navrow {
+		gap: 12px;
+	}
+}
+@media (max-width: 480px) {
+	.bxh-navrow,
+	.bxh-navcta {
+		gap: 8px;
 	}
 }
 

@@ -187,6 +187,9 @@
 			<!--- Brand mark --->
 			<a class="navbar-brand brand-mark" href="#variables.basePath#">#renderBrandMark()#</a>
 
+			<!--- Ortus Platform menu --->
+			<bx:include template="#variables.themeDir#/includes/platform-menu.bxm">
+
 			<!--- Navbar controls --->
 			<div class="navbar-controls">
 				<!--- Search --->

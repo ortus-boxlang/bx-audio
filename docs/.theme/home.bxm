@@ -183,6 +183,7 @@
 			<nav class="bxh-navlinks">
 				<a href="#variables.basePath#getting-started/">Get started</a>
 				<a href="#variables.basePath#try-it/">Try it</a>
+				<bx:include template="includes/platform-menu.bxm">
 				<a href="#variables.basePath#examples/">Examples</a>
 				<a href="#variables.basePath#guides/">Guides</a>
 				<a href="#variables.basePath#reference/functions/">Reference</a>
