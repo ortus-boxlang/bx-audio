@@ -46,6 +46,10 @@ social:
     - url: "https://www.ortussolutions.com/community/slack"
       icon: slack
       label: "Slack Community"
+extraCss:
+    - "assets/platform-menu.css"
+extraJs:
+    - "assets/platform-menu.js"
 footer: true
 lastUpdated: true
 pageActions: true
