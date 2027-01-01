@@ -112,7 +112,7 @@ jobs:
       MATCHBOX_REV: c0ac3359677a
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup Java
         uses: actions/setup-java@v5
