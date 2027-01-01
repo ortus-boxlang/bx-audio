@@ -125,7 +125,7 @@ jobs:
 
       - name: Cache MatchBox CLI
         id: matchbox-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.matchbox-cli
           key: matchbox-cli-${{ runner.os }}-${{ env.MATCHBOX_REV }}
